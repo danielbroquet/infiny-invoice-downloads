@@ -24,9 +24,19 @@ jobs:
           "installé : $((Get-Item "$d\Infiny Invoice.exe").VersionInfo.ProductVersion)"
           npm install --no-save --no-audit --no-fund playwright-core@1.56.0 | Out-Null
           New-Item resultat -ItemType Directory | Out-Null; $essai = 0
+          # La croix ferme l'application, sans message d'erreur : dès l'ouverture, puis après usage.
+          function Fermer($quand) {
+            for ($i = 0; $i -lt 100; $i++) { $p = Get-Process 'Infiny Invoice' -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1; if ($p) { break }; Start-Sleep -Milliseconds 200 }
+            if (-not $p) { "ÉCHEC, aucune fenêtre : $quand"; $script:essai += 1; return }
+            $p.CloseMainWindow() | Out-Null; Start-Sleep 5; $r = Get-Process 'Infiny Invoice' -ErrorAction SilentlyContinue
+            if ($r) { "ÉCHEC, fermeture $quand : encore là « $($r.MainWindowTitle -join ' ') »"; $script:essai += 1; $r | Stop-Process -Force; Start-Sleep 1 } else { "fermeture $quand : ok" }
+          }
+          Start-Process "$d\Infiny Invoice.exe"; Fermer 'dès l’ouverture'
+          Start-Process "$d\Infiny Invoice.exe"; Start-Sleep 6; Fermer 'à l’accueil'
           Start-Process "$d\Infiny Invoice.exe" -ArgumentList '--remote-debugging-port=9333'; node essai.mjs faire; $essai += $LASTEXITCODE
           Start-Process .\Infiny-Invoice-Windows.exe -ArgumentList '/S' -Wait; 'installé par-dessus, application ouverte'
           Start-Process "$d\Infiny Invoice.exe" -ArgumentList '--remote-debugging-port=9333'; node essai.mjs relire; $essai += $LASTEXITCODE
+          Fermer 'après usage'
           Start-Process "$d\Desinstaller.exe" -ArgumentList '/S' -Wait; Start-Sleep 8
           if (Test-Path "$d\Infiny Invoice.exe") { throw 'désinstallation incomplète' }; 'désinstallé'
           if (-not (Test-Path "$env:APPDATA\Infiny Invoice\Factures\factures.json")) { throw 'factures effacées par la désinstallation' }; 'factures toujours là'
