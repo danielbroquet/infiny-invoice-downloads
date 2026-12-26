@@ -1,0 +1,36 @@
+# Installe la version publiée sur un vrai Windows, fait une vraie facture fictive, la relit, met à jour par-dessus, puis désinstalle.
+name: Essai Windows
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: 'Version publiée (ex. v0.1.0)', required: true }
+permissions: { contents: read }
+jobs:
+  essai:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env: { VERSION: '${{ inputs.version }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $u = "https://github.com/${{ github.repository }}/releases/download/$env:VERSION"
+          curl.exe -fsSL -O "$u/Infiny-Invoice-Windows.exe"; curl.exe -fsSL -O "$u/SHA256SUMS"
+          $h = (Get-FileHash Infiny-Invoice-Windows.exe -Algorithm SHA256).Hash.ToLower()
+          if (-not (Select-String -Path SHA256SUMS -Pattern "$h  Infiny-Invoice-Windows.exe" -SimpleMatch -Quiet)) { throw 'empreinte différente' }
+          Start-Process .\Infiny-Invoice-Windows.exe -ArgumentList '/S' -Wait
+          $d = "$env:LOCALAPPDATA\Programs\Infiny Invoice"
+          foreach ($f in "$d\Infiny Invoice.exe", "$d\Desinstaller.exe", "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Infiny Invoice.lnk") { if (-not (Test-Path $f)) { throw "absent : $f" } }
+          "installé : $((Get-Item "$d\Infiny Invoice.exe").VersionInfo.ProductVersion)"
+          npm install --no-save --no-audit --no-fund playwright-core@1.56.0 | Out-Null
+          New-Item resultat -ItemType Directory | Out-Null; $essai = 0
+          Start-Process "$d\Infiny Invoice.exe" -ArgumentList '--remote-debugging-port=9333'; node essai.mjs faire; $essai += $LASTEXITCODE
+          Start-Process .\Infiny-Invoice-Windows.exe -ArgumentList '/S' -Wait; 'installé par-dessus, application ouverte'
+          Start-Process "$d\Infiny Invoice.exe" -ArgumentList '--remote-debugging-port=9333'; node essai.mjs relire; $essai += $LASTEXITCODE
+          Start-Process "$d\Desinstaller.exe" -ArgumentList '/S' -Wait; Start-Sleep 8
+          if (Test-Path "$d\Infiny Invoice.exe") { throw 'désinstallation incomplète' }; 'désinstallé'
+          if (-not (Test-Path "$env:APPDATA\Infiny Invoice\Factures\factures.json")) { throw 'factures effacées par la désinstallation' }; 'factures toujours là'
+          if ($essai) { throw 'essai échoué' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: resultat, path: 'resultat', retention-days: 3 }
