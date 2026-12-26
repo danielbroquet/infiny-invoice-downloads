@@ -31,8 +31,8 @@ jobs:
             $p.CloseMainWindow() | Out-Null; Start-Sleep 5; $r = Get-Process 'Infiny Invoice' -ErrorAction SilentlyContinue
             if ($r) { "ÉCHEC, fermeture $quand : encore là « $($r.MainWindowTitle -join ' ') »"; $script:essai += 1; $r | Stop-Process -Force; Start-Sleep 1 } else { "fermeture $quand : ok" }
           }
-          Start-Process "$d\Infiny Invoice.exe"; Fermer 'dès l’ouverture'
-          Start-Process "$d\Infiny Invoice.exe"; Start-Sleep 6; Fermer 'à l’accueil'
+          Start-Process "$d\Infiny Invoice.exe"; Fermer 'juste après ouverture'
+          Start-Process "$d\Infiny Invoice.exe"; Start-Sleep 6; Start-Process "$d\Infiny Invoice.exe"; Start-Sleep 3; Fermer 'après une double ouverture'
           Start-Process "$d\Infiny Invoice.exe" -ArgumentList '--remote-debugging-port=9333'; node essai.mjs faire; $essai += $LASTEXITCODE
           Start-Process .\Infiny-Invoice-Windows.exe -ArgumentList '/S' -Wait; 'installé par-dessus, application ouverte'
           Start-Process "$d\Infiny Invoice.exe" -ArgumentList '--remote-debugging-port=9333'; node essai.mjs relire; $essai += $LASTEXITCODE
